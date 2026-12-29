@@ -6,6 +6,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -15,6 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
@@ -129,6 +132,35 @@ fun TvMainScreen(viewModel: TvViewModel) {
             modifier = Modifier.fillMaxSize()
         )
 
+        // Прозрачный сенсорный слой поверх видео для тапов и свайпов на телефоне
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(anyPanelOpen) {
+                    detectTapGestures {
+                        if (anyPanelOpen) {
+                            isChannelsMenuOpen = false
+                            isEpgOpen = false
+                            isSettingsOpen = false
+                        } else {
+                            isChannelsMenuOpen = true
+                        }
+                    }
+                }
+                .pointerInput(anyPanelOpen) {
+                    var dragDelta = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { dragDelta = 0f },
+                        onVerticalDrag = { _, amount -> dragDelta += amount },
+                        onDragEnd = {
+                            if (!anyPanelOpen && kotlin.math.abs(dragDelta) > 80f) {
+                                if (dragDelta < 0) viewModel.nextChannel() else viewModel.prevChannel()
+                            }
+                        }
+                    )
+                }
+        )
+
         state.statusBanner?.let {
             StatusBannerOverlay(text = it, modifier = Modifier.align(Alignment.TopCenter))
         }
@@ -140,6 +172,9 @@ fun TvMainScreen(viewModel: TvViewModel) {
                 currentProgram = currentChannel.currentProgram(nowSec),
                 archiveTitle = state.archiveProgramTitle,
                 nowSec = nowSec,
+                onOpenChannels = { isChannelsMenuOpen = true },
+                onOpenEpg = { isEpgOpen = true },
+                onOpenSettings = { isSettingsOpen = true },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
