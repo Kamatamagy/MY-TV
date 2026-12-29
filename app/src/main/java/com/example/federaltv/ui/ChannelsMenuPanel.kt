@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
@@ -31,21 +32,30 @@ fun ChannelsMenuPanel(
     focusRequester: FocusRequester,
     onSelectChannel: (Int) -> Unit
 ) {
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(currentIndex) {
+        if (currentIndex in channels.indices) {
+            listState.scrollToItem(currentIndex)
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxHeight()
             .width(380.dp)
             .background(Color(0xEE121212))
-            .pointerInput(Unit) { detectTapGestures { } } // Изолируем фон меню от слоя видео
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(14.dp)
                 .focusRequester(focusRequester),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            itemsIndexed(channels, key = { _, ch -> ch.id }) { index, channel ->
+            itemsIndexed(channels, key = { index, ch -> "${index}_${ch.id}" }) { index, channel ->
                 val program = channel.currentProgram(nowSec)
                 var isFocused by remember { mutableStateOf(false) }
                 val isSelected = index == currentIndex
@@ -53,7 +63,7 @@ fun ChannelsMenuPanel(
                 val bgColor = when {
                     isFocused -> Color(0xFF1976D2)
                     isSelected -> Color(0xFF263238)
-                    else -> Color(0x44FFFFFF).copy(alpha = 0.06f)
+                    else -> Color(0x1AFFFFFF)
                 }
 
                 Row(
