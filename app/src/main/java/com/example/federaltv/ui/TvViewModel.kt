@@ -20,7 +20,8 @@ data class TvUiState(
     val currentIndex: Int = 0,
     val archiveProgramTitle: String? = null,
     val customM3uUrl: String = "",
-    val customEpgUrl: String = ""
+    val customEpgUrl: String = "",
+    val selectedRegionId: String = "all"
 )
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
@@ -28,7 +29,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = PlaylistRepository()
 
     private var consecutiveFailures = 0
-    private var lastDirection = 1 // 1 = вперёд, -1 = назад
+    private var lastDirection = 1
 
     val playerManager = TvPlayerManager(application) {
         skipBrokenChannel()
@@ -45,29 +46,37 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val savedM3u = prefs.customM3uUrl.firstOrNull().orEmpty()
             val savedEpg = prefs.customEpgUrl.firstOrNull().orEmpty()
+            val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "all"
 
             _uiState.update {
                 it.copy(
                     isLoading = true,
                     errorMessage = null,
                     customM3uUrl = savedM3u,
-                    customEpgUrl = savedEpg
+                    customEpgUrl = savedEpg,
+                    selectedRegionId = savedRegion
                 )
             }
 
             runCatching { repository.loadChannelsWithEpg(savedM3u, savedEpg) }
-                .onSuccess { list ->
-                    if (list.isEmpty()) {
-                        _uiState.update { it.copy(isLoading = false, errorMessage = "Плейлист пуст") }
+                .onSuccess { rawList ->
+                    val filteredList = repository.filterByRegion(rawList, savedRegion)
+                    if (filteredList.isEmpty()) {
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                errorMessage = "Для выбранного региона каналов не найдено"
+                            )
+                        }
                         return@onSuccess
                     }
                     val savedId = prefs.lastChannelId.firstOrNull()
-                    val startIndex = list.indexOfFirst { it.id == savedId }.coerceAtLeast(0)
+                    val startIndex = filteredList.indexOfFirst { it.id == savedId }.coerceAtLeast(0)
                     consecutiveFailures = 0
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            channels = list,
+                            channels = filteredList,
                             currentIndex = startIndex,
                             archiveProgramTitle = null
                         )
@@ -88,6 +97,13 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     fun updatePlaylistSettings(newM3u: String, newEpg: String) {
         viewModelScope.launch {
             prefs.savePlaylistUrls(newM3u, newEpg)
+            loadChannels()
+        }
+    }
+
+    fun selectRegion(regionId: String) {
+        viewModelScope.launch {
+            prefs.saveSelectedRegion(regionId)
             loadChannels()
         }
     }
@@ -153,20 +169,5 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         playerManager.release()
         super.onCleared()
-    }
-}
-// В TvUiState добавьте:
-val selectedRegionId: String = "all"
-
-// В loadChannels() после получения list:
-val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "all"
-val filteredList = repository.filterByRegion(list, savedRegion)
-// Используйте filteredList вместо list для обновления state и запуска playLiveChannel(startIndex)
-
-// Добавьте метод смены региона:
-fun selectRegion(regionId: String) {
-    viewModelScope.launch {
-        prefs.saveSelectedRegion(regionId)
-        loadChannels()
     }
 }
