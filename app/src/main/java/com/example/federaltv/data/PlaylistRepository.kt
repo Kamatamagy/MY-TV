@@ -19,17 +19,20 @@ class PlaylistRepository {
         .followRedirects(true)
         .build()
 
-    // Самообновляемый плейлист российских ТВ-каналов (ngrch/iptv)
-    private val m3uUrl = listOf("https:/", "ngrch.github.io", "iptv", "ru.m3u").joinToString("/")
+    val defaultM3uUrl = listOf("https:/", "ngrch.github.io", "iptv", "ru.m3u").joinToString("/")
+    val defaultXmltvUrl = listOf("https:/", "iptvx.one", "epg", "epg_lite.xml.gz").joinToString("/")
 
-    // Облегчённый самообновляемый архив телепрограммы XMLTV (iptvx.one)
-    private val xmltvUrl = listOf("https:/", "iptvx.one", "epg", "epg_lite.xml.gz").joinToString("/")
+    suspend fun loadChannelsWithEpg(
+        customM3u: String = "",
+        customEpg: String = ""
+    ): List<TvChannel> = withContext(Dispatchers.IO) {
+        val targetM3u = customM3u.ifBlank { defaultM3uUrl }
+        val targetEpg = customEpg.ifBlank { defaultXmltvUrl }
 
-    suspend fun loadChannelsWithEpg(): List<TvChannel> = withContext(Dispatchers.IO) {
-        val m3uText = downloadText(m3uUrl)
+        val m3uText = downloadText(targetM3u)
         val rawChannels = parseM3u(m3uText)
 
-        val epgIndex = runCatching { downloadAndParseXmltv(xmltvUrl) }
+        val epgIndex = runCatching { downloadAndParseXmltv(targetEpg) }
             .getOrDefault(EpgIndex(emptyMap(), emptyMap()))
 
         rawChannels.map { channel ->
@@ -125,8 +128,8 @@ class PlaylistRepository {
         parser.setInput(inputStream, "UTF-8")
 
         val nowSec = System.currentTimeMillis() / 1000
-        val minKeepSec = nowSec - 86_400 // Оставляем программы за последние 24 часа
-        val maxKeepSec = nowSec + 86_400 * 2 // И на 2 дня вперёд
+        val minKeepSec = nowSec - 86_400
+        val maxKeepSec = nowSec + 86_400 * 2
 
         var currentChannelTagId = ""
         var progChannelId = ""
