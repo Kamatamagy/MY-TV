@@ -8,25 +8,31 @@ import com.example.federaltv.data.PlaylistRepository
 import com.example.federaltv.data.TvChannel
 import com.example.federaltv.data.TvPreferences
 import com.example.federaltv.player.TvPlayerManager
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
 data class TvUiState(
     val isLoading: Boolean = true,
     val errorMessage: String? = null,
+    val statusBanner: String? = null,
     val channels: List<TvChannel> = emptyList(),
     val currentIndex: Int = 0,
-    val archiveProgramTitle: String? = null
+    val archiveProgramTitle: String? = null,
+    val customM3uUrl: String = "",
+    val customEpgUrl: String = ""
 )
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = TvPreferences(application)
     private val repository = PlaylistRepository()
-    val playerManager = TvPlayerManager(application)
+
+    private var consecutiveFailures = 0
+    private var lastDirection = 1 // 1 = вперёд, -1 = назад
+
+    val playerManager = TvPlayerManager(application) {
+        skipBrokenChannel()
+    }
 
     private val _uiState = MutableStateFlow(TvUiState())
     val uiState: StateFlow<TvUiState> = _uiState.asStateFlow()
@@ -37,8 +43,19 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadChannels() {
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { repository.loadChannelsWithEpg() }
+            val savedM3u = prefs.customM3uUrl.firstOrNull().orEmpty()
+            val savedEpg = prefs.customEpgUrl.firstOrNull().orEmpty()
+
+            _uiState.update {
+                it.copy(
+                    isLoading = true,
+                    errorMessage = null,
+                    customM3uUrl = savedM3u,
+                    customEpgUrl = savedEpg
+                )
+            }
+
+            runCatching { repository.loadChannelsWithEpg(savedM3u, savedEpg) }
                 .onSuccess { list ->
                     if (list.isEmpty()) {
                         _uiState.update { it.copy(isLoading = false, errorMessage = "Плейлист пуст") }
@@ -46,6 +63,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     val savedId = prefs.lastChannelId.firstOrNull()
                     val startIndex = list.indexOfFirst { it.id == savedId }.coerceAtLeast(0)
+                    consecutiveFailures = 0
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -54,7 +72,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                             archiveProgramTitle = null
                         )
                     }
-                    playLiveChannel(startIndex)
+                    playLiveChannel(startIndex, resetFailures = true)
                 }
                 .onFailure { err ->
                     _uiState.update {
@@ -67,28 +85,69 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun playLiveChannel(index: Int) {
+    fun updatePlaylistSettings(newM3u: String, newEpg: String) {
+        viewModelScope.launch {
+            prefs.savePlaylistUrls(newM3u, newEpg)
+            loadChannels()
+        }
+    }
+
+    fun playLiveChannel(index: Int, resetFailures: Boolean = true) {
         val list = _uiState.value.channels
         if (index !in list.indices) return
+        if (resetFailures) consecutiveFailures = 0
+
         val channel = list[index]
         _uiState.update { it.copy(currentIndex = index, archiveProgramTitle = null) }
         playerManager.playUrl(channel.streamUrl)
         viewModelScope.launch { prefs.saveLastChannelId(channel.id) }
     }
 
+    private fun skipBrokenChannel() {
+        val list = _uiState.value.channels
+        if (list.isEmpty()) return
+
+        val brokenTitle = list[_uiState.value.currentIndex].title
+        consecutiveFailures++
+
+        if (consecutiveFailures >= list.size) {
+            showBanner("Нет доступных рабочих потоков в плейлисте")
+            return
+        }
+
+        val nextIdx = (_uiState.value.currentIndex + lastDirection + list.size) % list.size
+        showBanner("Канал «$brokenTitle» недоступен — переключение...")
+        playLiveChannel(nextIdx, resetFailures = false)
+    }
+
+    private fun showBanner(text: String) {
+        _uiState.update { it.copy(statusBanner = text) }
+        viewModelScope.launch {
+            delay(4_000L)
+            _uiState.update { if (it.statusBanner == text) it.copy(statusBanner = null) else it }
+        }
+    }
+
     fun playArchiveProgram(channel: TvChannel, program: EpgProgram) {
+        consecutiveFailures = 0
         _uiState.update { it.copy(archiveProgramTitle = program.title) }
         playerManager.playUrl(channel.buildArchiveUrl(program))
     }
 
     fun nextChannel() {
         val size = _uiState.value.channels.size
-        if (size > 0) playLiveChannel((_uiState.value.currentIndex + 1) % size)
+        if (size > 0) {
+            lastDirection = 1
+            playLiveChannel((_uiState.value.currentIndex + 1) % size)
+        }
     }
 
     fun prevChannel() {
         val size = _uiState.value.channels.size
-        if (size > 0) playLiveChannel((_uiState.value.currentIndex - 1 + size) % size)
+        if (size > 0) {
+            lastDirection = -1
+            playLiveChannel((_uiState.value.currentIndex - 1 + size) % size)
+        }
     }
 
     override fun onCleared() {
