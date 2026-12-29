@@ -18,7 +18,7 @@ class TvPreferences(private val context: Context) {
     val lastChannelId: Flow<String?> = context.dataStore.data.map { it[lastChannelKey] }
     val customM3uUrl: Flow<String> = context.dataStore.data.map { it[customM3uKey].orEmpty() }
     val customEpgUrl: Flow<String> = context.dataStore.data.map { it[customEpgKey].orEmpty() }
-    val selectedRegionId: Flow<String> = context.dataStore.data.map { it[selectedRegionKey] ?: "all" }
+    val selectedRegionId: Flow<String> = context.dataStore.data.map { it[selectedRegionKey] ?: "tat" }
 
     suspend fun saveLastChannelId(id: String) {
         context.dataStore.edit { it[lastChannelKey] = id }
