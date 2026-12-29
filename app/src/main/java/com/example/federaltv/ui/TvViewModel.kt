@@ -27,7 +27,10 @@ data class TvUiState(
     val customM3uUrl: String = "",
     val customEpgUrl: String = "",
     val selectedRegionId: String = "tat",
-    val resizeMode: Int = 0
+    val resizeMode: Int = 0,
+    val isChannelsOpen: Boolean = false,
+    val isEpgOpen: Boolean = false,
+    val isSettingsOpen: Boolean = false
 )
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
@@ -46,6 +49,22 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         loadChannels()
+    }
+
+    fun setChannelsOpen(open: Boolean) {
+        _uiState.update { it.copy(isChannelsOpen = open, isEpgOpen = false, isSettingsOpen = false) }
+    }
+
+    fun setEpgOpen(open: Boolean) {
+        _uiState.update { it.copy(isEpgOpen = open, isChannelsOpen = false, isSettingsOpen = false) }
+    }
+
+    fun setSettingsOpen(open: Boolean) {
+        _uiState.update { it.copy(isSettingsOpen = open, isChannelsOpen = false, isEpgOpen = false) }
+    }
+
+    fun closeAllPanels() {
+        _uiState.update { it.copy(isChannelsOpen = false, isEpgOpen = false, isSettingsOpen = false) }
     }
 
     fun loadChannels() {
