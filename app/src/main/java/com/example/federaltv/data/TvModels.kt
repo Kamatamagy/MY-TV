@@ -1,20 +1,12 @@
 package com.example.federaltv.data
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-
-@Serializable
-data class TvResponse(
-    val channels: List<TvChannel>
-)
-
-@Serializable
 data class TvChannel(
     val id: String,
     val title: String,
-    @SerialName("stream_url") val streamUrl: String,
-    @SerialName("logo_url") val logoUrl: String? = null,
-    @SerialName("has_archive") val hasArchive: Boolean = false,
+    val streamUrl: String,
+    val logoUrl: String? = null,
+    val tvgId: String? = null,
+    val hasArchive: Boolean = false,
     val epg: List<EpgProgram> = emptyList()
 ) {
     fun currentProgram(nowSec: Long = System.currentTimeMillis() / 1000): EpgProgram? =
@@ -26,7 +18,6 @@ data class TvChannel(
     }
 }
 
-@Serializable
 data class EpgProgram(
     val title: String,
     val start: Long,
