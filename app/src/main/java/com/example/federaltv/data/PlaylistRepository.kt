@@ -63,37 +63,75 @@ class PlaylistRepository {
 
     fun sortByFederalOrder(channels: List<TvChannel>, regionId: String): List<TvChannel> {
         val region = availableRegions.firstOrNull { it.id == regionId }
-        return channels.sortedBy { channel -> federalRank(channel, region) }
+        val uniqueChannels = deduplicateChannels(channels)
+        return uniqueChannels.sortedBy { channel -> federalRank(channel, region) }
     }
 
+    private fun deduplicateChannels(channels: List<TvChannel>): List<TvChannel> {
+        val bestByTitle = LinkedHashMap<String, TvChannel>()
+
+        for (channel in channels) {
+            val key = canonicalChannelKey(channel.title)
+            if (key.isEmpty()) continue
+
+            val existing = bestByTitle[key]
+            if (existing == null) {
+                bestByTitle[key] = channel
+            } else if (!isHighQuality(existing.title) && isHighQuality(channel.title)) {
+                bestByTitle[key] = channel
+            }
+        }
+        return bestByTitle.values.toList()
+    }
+
+    private fun canonicalChannelKey(rawTitle: String): String {
+        val norm = rawTitle.lowercase(Locale.ROOT)
+            .replace(Regex("""\b(hd|fhd|uhd|4k|sd|hq|lq|резерв|backup|alt|orig|оригинал|\+0|\+3)\b"""), "")
+            .replace(Regex("""[^a-zа-я0-9]"""), "")
+
+        return when (norm) {
+            "первый", "первыйканал", "1канал" -> "первыйканал"
+            "россия1" -> "россия1"
+            "матч", "матчтв" -> "матчтв"
+            "пятый", "пятыйканал", "5канал" -> "пятыйканал"
+            "россияк", "россиякультура", "культура" -> "россияк"
+            "россия24" -> "россия24"
+            "твц", "твцентр" -> "твцентр"
+            "рен", "рентв" -> "рентв"
+            "тв3" -> "тв3"
+            "муз", "музтв" -> "музтв"
+            else -> norm
+        }
+    }
+
+    private fun isHighQuality(title: String): Boolean =
+        Regex("""\b(hd|fhd|uhd|4k)\b""", RegexOption.IGNORE_CASE).containsMatchIn(title)
+
     private fun federalRank(channel: TvChannel, region: TvRegion?): Int {
+        val key = canonicalChannelKey(channel.title)
         val clean = channel.title.lowercase(Locale.ROOT)
-            .replace(Regex("""\b(hd|fhd|uhd|4k|sd|\+0|\+3)\b"""), "")
-            .replace(Regex("""[^a-zа-я0-9\s]"""), " ")
-            .replace(Regex("""\s+"""), " ")
-            .trim()
 
         return when {
-            clean == "первый" || clean == "первый канал" -> 1
-            clean == "россия 1" || clean == "россия1" -> 2
-            clean == "матч" || clean == "матч тв" -> 3
-            clean == "нтв" -> 4
-            clean == "пятый канал" || clean == "5 канал" || clean == "пятый" -> 5
-            clean == "россия к" || clean == "россия культура" || clean == "культура" -> 6
-            clean == "россия 24" || clean == "россия24" -> 7
-            clean == "карусель" -> 8
-            clean == "отр" || clean == "общественное телевидение россии" -> 9
-            clean == "твц" || clean == "тв центр" -> 10
-            clean == "рен тв" || clean == "рен" -> 11
-            clean == "спас" -> 12
-            clean == "стс" -> 13
-            clean == "домашний" -> 14
-            clean == "тв 3" || clean == "тв3" -> 15
-            clean == "пятница" -> 16
-            clean == "звезда" -> 17
-            clean == "мир" -> 18
-            clean == "тнт" -> 19
-            clean == "муз тв" || clean == "муз" -> 20
+            key == "первыйканал" -> 1
+            key == "россия1" -> 2
+            key == "матчтв" -> 3
+            key == "нтв" -> 4
+            key == "пятыйканал" -> 5
+            key == "россияк" -> 6
+            key == "россия24" -> 7
+            key == "карусель" -> 8
+            key == "отр" || key == "общественноетелевидениероссии" -> 9
+            key == "твцентр" -> 10
+            key == "рентв" -> 11
+            key == "спас" -> 12
+            key == "стс" -> 13
+            key == "домашний" -> 14
+            key == "тв3" -> 15
+            key == "пятница" -> 16
+            key == "звезда" -> 17
+            key == "мир" -> 18
+            key == "тнт" -> 19
+            key == "музтв" -> 20
             region != null && region.id != "all" && region.keywords.any { clean.contains(it) } -> 21
             else -> 100
         }
