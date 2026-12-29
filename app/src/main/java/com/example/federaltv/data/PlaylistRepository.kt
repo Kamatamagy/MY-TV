@@ -11,7 +11,7 @@ import java.util.zip.GZIPInputStream
 class PlaylistRepository {
     private val client: OkHttpClient = XmltvParser.createLegacyOkHttpClient()
 
-    val defaultM3uUrl = listOf("https:/", "ngrch.github.io", "iptv", "ru.m3u").joinToString("/")
+    val defaultM3uUrl = listOf("https:/", "iptv-org.github.io", "iptv", "countries", "ru.m3u").joinToString("/")
     val defaultXmltvUrl = listOf("https:/", "iptvx.one", "epg", "epg_lite.xml.gz").joinToString("/")
 
     suspend fun loadChannelsOnly(customM3u: String = ""): List<TvChannel> = withContext(Dispatchers.IO) {
@@ -92,18 +92,26 @@ class PlaylistRepository {
                 currentArchive = catchupDays > 0 || !catchupType.isNullOrBlank()
                 currentTitle = line.substringAfterLast(',').trim()
             } else if (!line.startsWith("#") && currentTitle.isNotEmpty()) {
-                val id = currentTvgId?.takeIf { it.isNotBlank() } ?: "ch_${result.size + 1}"
-                result.add(
-                    TvChannel(
-                        id = id,
-                        title = currentTitle,
-                        streamUrl = line,
-                        logoUrl = currentLogo,
-                        tvgId = currentTvgId,
-                        group = currentGroup,
-                        hasArchive = currentArchive
+                val lowerTitle = currentTitle.lowercase(Locale.ROOT)
+                val isPromo = lowerTitle.contains("поддержи") ||
+                    lowerTitle.contains("dalink") ||
+                    lowerTitle.contains("donat") ||
+                    line.contains("dalink.to", ignoreCase = true)
+
+                if (!isPromo) {
+                    val id = currentTvgId?.takeIf { it.isNotBlank() } ?: "ch_${result.size + 1}"
+                    result.add(
+                        TvChannel(
+                            id = id,
+                            title = currentTitle,
+                            streamUrl = line,
+                            logoUrl = currentLogo,
+                            tvgId = currentTvgId,
+                            group = currentGroup,
+                            hasArchive = currentArchive
+                        )
                     )
-                )
+                }
                 currentTitle = ""
                 currentLogo = null
                 currentTvgId = null
