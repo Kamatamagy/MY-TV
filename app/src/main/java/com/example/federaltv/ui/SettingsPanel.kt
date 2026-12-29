@@ -128,8 +128,11 @@ fun StreamSettingsPanel(
                 Text("Качество видео", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             items(qualities) { q ->
+                val isSelected = q.height == playerManager.selectedMaxHeight
+                val mark = if (isSelected) "✓ " else ""
                 TouchAndRemoteItem(
-                    text = q.label,
+                    text = "$mark${q.label}",
+                    selected = isSelected,
                     onClick = { playerManager.setMaxVideoQuality(q.height); onClose() }
                 )
             }
