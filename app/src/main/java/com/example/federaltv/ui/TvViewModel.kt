@@ -21,7 +21,7 @@ data class TvUiState(
     val archiveProgramTitle: String? = null,
     val customM3uUrl: String = "",
     val customEpgUrl: String = "",
-    val selectedRegionId: String = "all"
+    val selectedRegionId: String = "tat"
 )
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
