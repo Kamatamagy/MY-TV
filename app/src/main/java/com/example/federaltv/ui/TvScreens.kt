@@ -117,7 +117,7 @@ fun TvMainScreen(viewModel: TvViewModel) {
                             true
                         } else false
                     }
-                    Key.Menu, Key.ProgYellow, Key.Info -> {
+                    Key.Menu, Key.ProgramYellow, Key.Info -> {
                         isChannelsMenuOpen = false
                         isEpgOpen = false
                         isSettingsOpen = !isSettingsOpen
