@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.util.Rational
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import com.example.federaltv.ui.TvViewModel
 
 class MainActivity : ComponentActivity() {
     private var isInPipMode by mutableStateOf(false)
+    private var currentViewModel: TvViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,12 +41,55 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val tvViewModel: TvViewModel = viewModel()
+            currentViewModel = tvViewModel
             TvMainScreen(
                 viewModel = tvViewModel,
                 isInPipMode = isInPipMode,
                 onEnterPip = { enterPipWindow() }
             )
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val vm = currentViewModel ?: return super.dispatchKeyEvent(event)
+        val state = vm.uiState.value
+        val anyOpen = state.isChannelsOpen || state.isEpgOpen || state.isSettingsOpen
+
+        if (event.action == KeyEvent.ACTION_DOWN && !anyOpen && !state.isLoading && state.errorMessage == null) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER,
+                KeyEvent.KEYCODE_ENTER,
+                KeyEvent.KEYCODE_DPAD_LEFT -> {
+                    vm.setChannelsOpen(true)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    vm.setEpgOpen(true)
+                    return true
+                }
+                KeyEvent.KEYCODE_MENU,
+                KeyEvent.KEYCODE_PROG_YELLOW -> {
+                    vm.setSettingsOpen(true)
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.KEYCODE_CHANNEL_UP -> {
+                    vm.prevChannel()
+                    return true
+                }
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                    vm.nextChannel()
+                    return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isInPipMode) enableFullScreen()
     }
 
     override fun onUserLeaveHint() {
@@ -77,8 +122,10 @@ class MainActivity : ComponentActivity() {
         if (hasFocus && !isInPipMode) enableFullScreen()
     }
 
+    @Suppress("DEPRECATION")
     private fun enableFullScreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
                 layoutInDisplayCutoutMode =
