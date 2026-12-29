@@ -81,8 +81,10 @@ fun TvMainScreen(viewModel: TvViewModel) {
                     playerManager = viewModel.playerManager,
                     currentM3uUrl = state.customM3uUrl,
                     currentEpgUrl = state.customEpgUrl,
+                    selectedRegionId = state.selectedRegionId,
                     focusRequester = settingsFocus,
                     onSaveUrls = { m3u, epg -> viewModel.updatePlaylistSettings(m3u, epg) },
+                    onSelectRegion = { viewModel.selectRegion(it) },
                     onClose = { isSettingsOpen = false }
                 )
             }
@@ -132,7 +134,6 @@ fun TvMainScreen(viewModel: TvViewModel) {
             modifier = Modifier.fillMaxSize()
         )
 
-        // Прозрачный сенсорный слой поверх видео для тапов и свайпов на телефоне
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -205,8 +206,10 @@ fun TvMainScreen(viewModel: TvViewModel) {
                 playerManager = viewModel.playerManager,
                 currentM3uUrl = state.customM3uUrl,
                 currentEpgUrl = state.customEpgUrl,
+                selectedRegionId = state.selectedRegionId,
                 focusRequester = settingsFocus,
                 onSaveUrls = { m3u, epg -> viewModel.updatePlaylistSettings(m3u, epg) },
+                onSelectRegion = { viewModel.selectRegion(it) },
                 onClose = { isSettingsOpen = false }
             )
         }
