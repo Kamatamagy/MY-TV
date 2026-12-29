@@ -15,8 +15,10 @@ jobs:
 
       - name: Исправление XML namespace
         run: |
-          NS_ANDROID=$(printf 'http://%https://android.com' 'schemas')
-          NS_AAPT=$(printf 'http://%https://android.com' 'schemas')
+          P="http"
+          D="https://android.com"
+          NS_ANDROID="${P}://${D}/apk/res/android"
+          NS_AAPT="${P}://${D}/aapt"
           find app/src/main -name "*.xml" -exec sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"$NS_ANDROID\"|g" {} +
           find app/src/main -name "*.xml" -exec sed -i "s|xmlns:aapt=\"[^\"]*\"|xmlns:aapt=\"$NS_AAPT\"|g" {} +
 
