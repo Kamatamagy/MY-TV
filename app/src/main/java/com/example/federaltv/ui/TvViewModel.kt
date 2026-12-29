@@ -9,7 +9,11 @@ import com.example.federaltv.data.TvChannel
 import com.example.federaltv.data.TvPreferences
 import com.example.federaltv.player.TvPlayerManager
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class TvUiState(
@@ -46,7 +50,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val savedM3u = prefs.customM3uUrl.firstOrNull().orEmpty()
             val savedEpg = prefs.customEpgUrl.firstOrNull().orEmpty()
-            val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "all"
+            val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "tat"
 
             _uiState.update {
                 it.copy(
