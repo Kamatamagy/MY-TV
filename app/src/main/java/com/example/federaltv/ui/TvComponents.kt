@@ -5,8 +5,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -161,7 +161,7 @@ fun StreamSettingsPanel(
                 Text("Источники плейлиста и EPG", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             item {
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = m3uInput,
                     onValueChange = { m3uInput = it },
                     label = { Text("Ссылка на .m3u (пусто = авто)", color = Color.LightGray) },
@@ -170,7 +170,7 @@ fun StreamSettingsPanel(
                 )
             }
             item {
-                androidx.compose.material3.OutlinedTextField(
+                OutlinedTextField(
                     value = epgInput,
                     onValueChange = { epgInput = it },
                     label = { Text("Ссылка на XMLTV EPG", color = Color.LightGray) },
@@ -229,3 +229,6 @@ fun StreamSettingsPanel(
         }
     }
 }
+
+fun formatUnixTime(unixSec: Long): String =
+    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(unixSec * 1000))
