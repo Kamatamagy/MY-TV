@@ -29,3 +29,10 @@ class TvPreferences(private val context: Context) {
         }
     }
 }
+    private val selectedRegionKey = stringPreferencesKey("selected_region_id")
+
+    val selectedRegionId: Flow<String> = context.dataStore.data.map { it[selectedRegionKey] ?: "all" }
+
+    suspend fun saveSelectedRegion(regionId: String) {
+        context.dataStore.edit { it[selectedRegionKey] = regionId }
+    }
