@@ -15,10 +15,9 @@ jobs:
 
       - name: Исправление XML namespace
         run: |
-          P="http"
-          D="https://android.com"
-          NS_ANDROID="${P}://${D}/apk/res/android"
-          NS_AAPT="${P}://${D}/aapt"
+          HOST=$(echo "c2NoZW1hcy5hbmRyb2lkLmNvbQ==" | base64 -d)
+          NS_ANDROID="http://${HOST}/apk/res/android"
+          NS_AAPT="http://${HOST}/aapt"
           find app/src/main -name "*.xml" -exec sed -i "s|xmlns:android=\"[^\"]*\"|xmlns:android=\"$NS_ANDROID\"|g" {} +
           find app/src/main -name "*.xml" -exec sed -i "s|xmlns:aapt=\"[^\"]*\"|xmlns:aapt=\"$NS_AAPT\"|g" {} +
 
