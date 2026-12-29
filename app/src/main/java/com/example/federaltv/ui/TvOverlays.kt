@@ -54,13 +54,16 @@ fun BottomInfoBar(
     currentProgram: EpgProgram?,
     archiveTitle: String?,
     nowSec: Long,
+    onOpenChannels: () -> Unit,
+    onOpenEpg: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color(0xB3000000))
-            .padding(horizontal = 32.dp, vertical = 20.dp)
+            .padding(horizontal = 24.dp, vertical = 16.dp)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -69,7 +72,7 @@ fun BottomInfoBar(
             ChannelLogo(
                 logoUrl = channel.logoUrl,
                 title = channel.title,
-                modifier = Modifier.size(56.dp)
+                modifier = Modifier.size(52.dp)
             )
             Column(modifier = Modifier.weight(1f)) {
                 val modeTag = if (archiveTitle != null) " [АРХИВ]" else ""
@@ -82,7 +85,8 @@ fun BottomInfoBar(
                 Text(
                     text = archiveTitle ?: currentProgram?.title ?: "Нет данных EPG",
                     color = Color.LightGray,
-                    style = MaterialTheme.typography.bodyLarge
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1
                 )
                 if (archiveTitle == null && currentProgram != null) {
                     Spacer(Modifier.height(8.dp))
@@ -91,6 +95,11 @@ fun BottomInfoBar(
                         modifier = Modifier.fillMaxWidth().height(4.dp)
                     )
                 }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onOpenChannels) { Text("Каналы") }
+                Button(onClick = onOpenEpg) { Text("EPG") }
+                Button(onClick = onOpenSettings) { Text("Настройки") }
             }
         }
     }
