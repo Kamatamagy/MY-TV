@@ -1,12 +1,9 @@
 package com.example.federaltv
 
 import android.app.PictureInPictureParams
-import android.content.Intent
 import android.content.res.Configuration
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
@@ -30,14 +27,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableFullScreen()
-
-        if (!Settings.canDrawOverlays(this)) {
-            runCatching {
-                startActivity(
-                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                )
-            }
-        }
 
         setContent {
             val tvViewModel: TvViewModel = viewModel()
