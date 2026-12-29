@@ -43,6 +43,30 @@ class PlaylistRepository {
         }
     }
 
+    fun filterByRegion(channels: List<TvChannel>, regionId: String): List<TvChannel> {
+        val region = availableRegions.firstOrNull { it.id == regionId } ?: return channels
+        if (region.id == "all") return channels
+
+        val otherRegions = availableRegions.filter { it.id != "all" && it.id != region.id }
+        val otherKeywords = otherRegions.flatMap { it.keywords }
+        val allOffsetsRegex = Regex("""(\+\d{1,2})""")
+
+        return channels.filter { channel ->
+            val haystack = "${channel.title} ${channel.group.orEmpty()} ${channel.tvgId.orEmpty()}"
+                .lowercase(Locale.ROOT)
+
+            if (region.keywords.any { haystack.contains(it) }) return@filter true
+            if (otherKeywords.any { haystack.contains(it) }) return@filter false
+
+            val foundOffsets = allOffsetsRegex.findAll(haystack).map { it.value }.toList()
+            if (foundOffsets.isNotEmpty()) {
+                return@filter foundOffsets.any { it in region.allowedOffsets }
+            }
+
+            true
+        }
+    }
+
     private fun downloadText(url: String): String {
         val request = Request.Builder()
             .url(url)
@@ -61,12 +85,14 @@ class PlaylistRepository {
         var currentTitle = ""
         var currentLogo: String? = null
         var currentTvgId: String? = null
+        var currentGroup: String? = null
         var currentArchive = false
 
         for (line in lines) {
             if (line.startsWith("#EXTINF:")) {
                 currentTvgId = extractAttr(line, "tvg-id")
                 currentLogo = extractAttr(line, "tvg-logo")
+                currentGroup = extractAttr(line, "group-title")
                 val catchupDays = extractAttr(line, "catchup-days")?.toIntOrNull() ?: 0
                 val catchupType = extractAttr(line, "catchup")
                 currentArchive = catchupDays > 0 || !catchupType.isNullOrBlank()
@@ -80,12 +106,14 @@ class PlaylistRepository {
                         streamUrl = line,
                         logoUrl = currentLogo,
                         tvgId = currentTvgId,
+                        group = currentGroup,
                         hasArchive = currentArchive
                     )
                 )
                 currentTitle = ""
                 currentLogo = null
                 currentTvgId = null
+                currentGroup = null
                 currentArchive = false
             }
         }
@@ -212,35 +240,3 @@ class PlaylistRepository {
         }
     }
 }
-    // В parseM3u при разборе #EXTINF добавьте:
-    val currentGroup = extractAttr(line, "group-title")
-    // и передайте group = currentGroup в TvChannel(...)
-
-    fun filterByRegion(channels: List<TvChannel>, regionId: String): List<TvChannel> {
-        val region = availableRegions.firstOrNull { it.id == regionId } ?: return channels
-        if (region.id == "all") return channels
-
-        val otherRegions = availableRegions.filter { it.id != "all" && it.id != region.id }
-        val otherKeywords = otherRegions.flatMap { it.keywords }
-        val allOffsetsRegex = Regex("""(\+\d{1,2})""")
-
-        return channels.filter { channel ->
-            val haystack = "${channel.title} ${channel.group.orEmpty()} ${channel.tvgId.orEmpty()}"
-                .lowercase(Locale.ROOT)
-
-            // 1. Всегда оставляем каналы, прямо совпадающие с выбранным регионом
-            if (region.keywords.any { haystack.contains(it) }) return@filter true
-
-            // 2. Исключаем каналы других регионов по ключевым словам
-            if (otherKeywords.any { haystack.contains(it) }) return@filter false
-
-            // 3. Проверяем часовой пояс в названии (например +2, +4, +7)
-            val foundOffsets = allOffsetsRegex.findAll(haystack).map { it.value }.toList()
-            if (foundOffsets.isNotEmpty()) {
-                return@filter foundOffsets.any { it in region.allowedOffsets }
-            }
-
-            // 4. Оставляем общефедеральные каналы без региональной метки
-            true
-        }
-    }
