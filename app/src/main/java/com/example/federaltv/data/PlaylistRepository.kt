@@ -68,20 +68,31 @@ class PlaylistRepository {
     }
 
     private fun deduplicateChannels(channels: List<TvChannel>): List<TvChannel> {
-        val bestByTitle = LinkedHashMap<String, TvChannel>()
+        val grouped = LinkedHashMap<String, MutableList<TvChannel>>()
 
         for (channel in channels) {
             val key = canonicalChannelKey(channel.title)
             if (key.isEmpty()) continue
-
-            val existing = bestByTitle[key]
-            if (existing == null) {
-                bestByTitle[key] = channel
-            } else if (!isHighQuality(existing.title) && isHighQuality(channel.title)) {
-                bestByTitle[key] = channel
-            }
+            grouped.getOrPut(key) { mutableListOf() }.add(channel)
         }
-        return bestByTitle.values.toList()
+
+        return grouped.values.map { variants ->
+            val sortedVariants = variants.sortedByDescending { isHighQuality(it.title) }
+            val primary = sortedVariants.first()
+            val backups = sortedVariants.drop(1)
+                .map { it.streamUrl }
+                .filter { it != primary.streamUrl }
+                .distinct()
+            val logo = primary.logoUrl ?: sortedVariants.firstNotNullOfOrNull { it.logoUrl }
+            val tvgId = primary.tvgId ?: sortedVariants.firstNotNullOfOrNull { it.tvgId }
+
+            primary.copy(
+                backupUrls = backups,
+                logoUrl = logo,
+                tvgId = tvgId,
+                hasArchive = sortedVariants.any { it.hasArchive }
+            )
+        }
     }
 
     private fun canonicalChannelKey(rawTitle: String): String {
