@@ -11,7 +11,7 @@ import java.util.zip.GZIPInputStream
 class PlaylistRepository {
     private val client: OkHttpClient = XmltvParser.createLegacyOkHttpClient()
 
-    val defaultM3uUrl = listOf("https:/", "iptv-org.github.io", "iptv", "countries", "ru.m3u").joinToString("/")
+    val defaultM3uUrl = listOf("https:/", "ngrch.github.io", "iptv", "ru.m3u").joinToString("/")
     val defaultXmltvUrl = listOf("https:/", "iptvx.one", "epg", "epg_lite.xml.gz").joinToString("/")
 
     suspend fun loadChannelsOnly(customM3u: String = ""): List<TvChannel> = withContext(Dispatchers.IO) {
@@ -58,6 +58,44 @@ class PlaylistRepository {
                 return@filter foundOffsets.any { it in region.allowedOffsets }
             }
             true
+        }
+    }
+
+    fun sortByFederalOrder(channels: List<TvChannel>, regionId: String): List<TvChannel> {
+        val region = availableRegions.firstOrNull { it.id == regionId }
+        return channels.sortedBy { channel -> federalRank(channel, region) }
+    }
+
+    private fun federalRank(channel: TvChannel, region: TvRegion?): Int {
+        val clean = channel.title.lowercase(Locale.ROOT)
+            .replace(Regex("""\b(hd|fhd|uhd|4k|sd|\+0|\+3)\b"""), "")
+            .replace(Regex("""[^a-zа-я0-9\s]"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+
+        return when {
+            clean == "первый" || clean == "первый канал" -> 1
+            clean == "россия 1" || clean == "россия1" -> 2
+            clean == "матч" || clean == "матч тв" -> 3
+            clean == "нтв" -> 4
+            clean == "пятый канал" || clean == "5 канал" || clean == "пятый" -> 5
+            clean == "россия к" || clean == "россия культура" || clean == "культура" -> 6
+            clean == "россия 24" || clean == "россия24" -> 7
+            clean == "карусель" -> 8
+            clean == "отр" || clean == "общественное телевидение россии" -> 9
+            clean == "твц" || clean == "тв центр" -> 10
+            clean == "рен тв" || clean == "рен" -> 11
+            clean == "спас" -> 12
+            clean == "стс" -> 13
+            clean == "домашний" -> 14
+            clean == "тв 3" || clean == "тв3" -> 15
+            clean == "пятница" -> 16
+            clean == "звезда" -> 17
+            clean == "мир" -> 18
+            clean == "тнт" -> 19
+            clean == "муз тв" || clean == "муз" -> 20
+            region != null && region.id != "all" && region.keywords.any { clean.contains(it) } -> 21
+            else -> 100
         }
     }
 
