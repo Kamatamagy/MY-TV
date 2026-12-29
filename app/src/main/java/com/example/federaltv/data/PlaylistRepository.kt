@@ -44,7 +44,7 @@ class PlaylistRepository {
 
         val otherRegions = availableRegions.filter { it.id != "all" && it.id != region.id }
         val otherKeywords = otherRegions.flatMap { it.keywords }
-        val allOffsetsRegex = Regex("""(\+\d{1,2})""")
+        val allOffsetsRegex = Regex("""([+-]\d{1,2})""")
 
         return channels.filter { channel ->
             val haystack = "${channel.title} ${channel.group.orEmpty()} ${channel.tvgId.orEmpty()}"
@@ -93,10 +93,14 @@ class PlaylistRepository {
                 currentTitle = line.substringAfterLast(',').trim()
             } else if (!line.startsWith("#") && currentTitle.isNotEmpty()) {
                 val lowerTitle = currentTitle.lowercase(Locale.ROOT)
+                val lowerUrl = line.lowercase(Locale.ROOT)
                 val isPromo = lowerTitle.contains("поддержи") ||
+                    lowerTitle.contains("плейлист") ||
                     lowerTitle.contains("dalink") ||
                     lowerTitle.contains("donat") ||
-                    line.contains("dalink.to", ignoreCase = true)
+                    lowerTitle.contains("t.me") ||
+                    lowerUrl.contains("dalink") ||
+                    lowerUrl.contains("donat")
 
                 if (!isPromo) {
                     val id = currentTvgId?.takeIf { it.isNotBlank() } ?: "ch_${result.size + 1}"
