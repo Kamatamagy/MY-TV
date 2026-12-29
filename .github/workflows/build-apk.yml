@@ -19,13 +19,16 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Настройка Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Установка Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Сборка Debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --stacktrace
 
       - name: Загрузка готового APK
         uses: actions/upload-artifact@v4
