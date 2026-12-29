@@ -36,25 +36,29 @@ fun ChannelLogo(
     title: String,
     modifier: Modifier = Modifier.size(48.dp)
 ) {
+    var hasImageError by remember(logoUrl) { mutableStateOf(false) }
+
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(Color(0xFF263238)),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = title.take(1).uppercase(),
-            color = Color.White,
-            style = MaterialTheme.typography.titleMedium
-        )
-        if (!logoUrl.isNullOrBlank()) {
+        if (logoUrl.isNullOrBlank() || hasImageError) {
+            Text(
+                text = title.take(1).uppercase(),
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium
+            )
+        } else {
             AsyncImage(
                 model = logoUrl,
                 contentDescription = title,
                 contentScale = ContentScale.Fit,
+                onError = { hasImageError = true },
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(4.dp)
+                    .padding(6.dp)
             )
         }
     }
