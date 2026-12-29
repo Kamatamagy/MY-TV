@@ -4,12 +4,15 @@ data class TvChannel(
     val id: String,
     val title: String,
     val streamUrl: String,
+    val backupUrls: List<String> = emptyList(),
     val logoUrl: String? = null,
     val tvgId: String? = null,
     val group: String? = null,
     val hasArchive: Boolean = false,
     val epg: List<EpgProgram> = emptyList()
 ) {
+    fun allStreamUrls(): List<String> = (listOf(streamUrl) + backupUrls).distinct()
+
     fun currentProgram(nowSec: Long = System.currentTimeMillis() / 1000): EpgProgram? =
         epg.firstOrNull { nowSec in it.start until it.end }
 
