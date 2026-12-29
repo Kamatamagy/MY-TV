@@ -27,10 +27,18 @@ class TvPlayerManager(
     private var currentUrl: String? = null
     private var currentToken: String = ""
 
+    private val bufferingTimestamps = ArrayDeque<Long>()
+
+    var selectedMaxHeight: Int = Int.MAX_VALUE
+        private set
+
     val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
         addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY) retryAttempt = 0
+                when (playbackState) {
+                    Player.STATE_READY -> retryAttempt = 0
+                    Player.STATE_BUFFERING -> trackBufferingAndDowngradeIfNeeded()
+                }
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -43,6 +51,7 @@ class TvPlayerManager(
         currentUrl = url
         currentToken = authToken
         retryAttempt = 0
+        bufferingTimestamps.clear()
         retryJob?.cancel()
         startStream(url, authToken)
     }
@@ -82,6 +91,39 @@ class TvPlayerManager(
         }
     }
 
+    private fun trackBufferingAndDowngradeIfNeeded() {
+        if (selectedMaxHeight != Int.MAX_VALUE) return
+
+        val now = System.currentTimeMillis()
+        bufferingTimestamps.addLast(now)
+        while (bufferingTimestamps.isNotEmpty() && now - bufferingTimestamps.first() > 25_000L) {
+            bufferingTimestamps.removeFirst()
+        }
+
+        if (bufferingTimestamps.size >= 3) {
+            bufferingTimestamps.clear()
+            val currentHeight = player.videoFormat?.height ?: 1080
+            val targetHeight = if (currentHeight > 720) 720 else 480
+            applyVideoConstraint(targetHeight)
+        }
+    }
+
+    fun setMaxVideoQuality(maxHeight: Int) {
+        selectedMaxHeight = maxHeight
+        bufferingTimestamps.clear()
+        applyVideoConstraint(maxHeight)
+    }
+
+    private fun applyVideoConstraint(maxHeight: Int) {
+        val builder = player.trackSelectionParameters.buildUpon()
+        if (maxHeight == Int.MAX_VALUE) {
+            builder.clearVideoSizeConstraints()
+        } else {
+            builder.setMaxVideoSize(Int.MAX_VALUE, maxHeight)
+        }
+        player.trackSelectionParameters = builder.build()
+    }
+
     fun getAvailableQualities(): List<VideoQualityOption> {
         val heights = mutableSetOf<Int>()
         for (group in player.currentTracks.groups) {
@@ -92,15 +134,11 @@ class TvPlayerManager(
                 }
             }
         }
-        return listOf(VideoQualityOption("Авто", Int.MAX_VALUE)) +
-            heights.sortedDescending().map { VideoQualityOption("${it}p", it) }
-    }
+        val activeHeight = player.videoFormat?.height ?: 0
+        val autoLabel = if (activeHeight > 0) "Авто (${activeHeight}p)" else "Авто"
 
-    fun setMaxVideoQuality(maxHeight: Int) {
-        player.trackSelectionParameters = player.trackSelectionParameters
-            .buildUpon()
-            .setMaxVideoSize(Int.MAX_VALUE, maxHeight)
-            .build()
+        return listOf(VideoQualityOption(autoLabel, Int.MAX_VALUE)) +
+            heights.sortedDescending().map { VideoQualityOption("${it}p", it) }
     }
 
     fun getAvailableAudioTracks(): List<AudioTrackOption> {
