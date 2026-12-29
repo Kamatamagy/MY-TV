@@ -6,8 +6,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -15,10 +15,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.*
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
-import androidx.tv.material3.Button
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
@@ -54,39 +52,42 @@ fun TvMainScreen(viewModel: TvViewModel) {
 
     if (state.isLoading) {
         Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
+            modifier = Modifier.fillMaxSize().background(Color.Black),
             contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = "Загрузка каналов...",
-                color = Color.White,
-                style = MaterialTheme.typography.headlineSmall
-            )
+            Text("Загрузка плейлиста и EPG...", color = Color.White, style = MaterialTheme.typography.headlineSmall)
         }
         return
     }
 
     if (state.errorMessage != null) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(state.errorMessage!!, color = Color.White)
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = { viewModel.loadChannels() }) {
-                Text("Повторить")
+        BackHandler(enabled = isSettingsOpen) { isSettingsOpen = false }
+        Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            ErrorOverlay(
+                message = state.errorMessage!!,
+                onRetry = { viewModel.loadChannels() },
+                onOpenSettings = { isSettingsOpen = true }
+            )
+            AnimatedVisibility(
+                visible = isSettingsOpen,
+                modifier = Modifier.align(Alignment.CenterEnd),
+                enter = slideInHorizontally { it },
+                exit = slideOutHorizontally { it }
+            ) {
+                StreamSettingsPanel(
+                    playerManager = viewModel.playerManager,
+                    currentM3uUrl = state.customM3uUrl,
+                    currentEpgUrl = state.customEpgUrl,
+                    focusRequester = settingsFocus,
+                    onSaveUrls = { m3u, epg -> viewModel.updatePlaylistSettings(m3u, epg) },
+                    onClose = { isSettingsOpen = false }
+                )
             }
         }
         return
     }
 
     val currentChannel = state.channels[state.currentIndex]
-    val currentProgram = currentChannel.currentProgram(nowSec)
     val anyPanelOpen = isChannelsMenuOpen || isEpgOpen || isSettingsOpen
 
     BackHandler(enabled = anyPanelOpen) {
@@ -105,142 +106,72 @@ fun TvMainScreen(viewModel: TvViewModel) {
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 when (event.key) {
                     Key.DirectionCenter, Key.Enter, Key.DirectionLeft -> {
-                        if (!anyPanelOpen) {
-                            isChannelsMenuOpen = true
-                            true
-                        } else false
+                        if (!anyPanelOpen) { isChannelsMenuOpen = true; true } else false
                     }
                     Key.DirectionRight -> {
-                        if (!isSettingsOpen) {
-                            isChannelsMenuOpen = false
-                            isEpgOpen = true
-                            true
-                        } else false
+                        if (!isSettingsOpen) { isChannelsMenuOpen = false; isEpgOpen = true; true } else false
                     }
                     Key.Menu, Key.ProgramYellow, Key.Info -> {
-                        isChannelsMenuOpen = false
-                        isEpgOpen = false
-                        isSettingsOpen = !isSettingsOpen
-                        true
+                        isChannelsMenuOpen = false; isEpgOpen = false; isSettingsOpen = !isSettingsOpen; true
                     }
                     Key.DirectionUp, Key.ChannelUp -> {
-                        if (!anyPanelOpen) {
-                            viewModel.prevChannel()
-                            true
-                        } else false
+                        if (!anyPanelOpen) { viewModel.prevChannel(); true } else false
                     }
                     Key.DirectionDown, Key.ChannelDown -> {
-                        if (!anyPanelOpen) {
-                            viewModel.nextChannel()
-                            true
-                        } else false
+                        if (!anyPanelOpen) { viewModel.nextChannel(); true } else false
                     }
                     else -> false
                 }
             }
     ) {
         AndroidView(
-            factory = { ctx ->
-                PlayerView(ctx).apply {
-                    player = viewModel.playerManager.player
-                    useController = false
-                }
-            },
+            factory = { ctx -> PlayerView(ctx).apply { player = viewModel.playerManager.player; useController = false } },
             modifier = Modifier.fillMaxSize()
         )
 
-        if (!anyPanelOpen) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .background(Color(0xB3000000))
-                    .padding(horizontal = 32.dp, vertical = 20.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    ChannelLogo(
-                        logoUrl = currentChannel.logoUrl,
-                        title = currentChannel.title,
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        val modeTag = if (state.archiveProgramTitle != null) " [АРХИВ]" else ""
-                        Text(
-                            text = "${state.currentIndex + 1}. ${currentChannel.title}$modeTag",
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = state.archiveProgramTitle ?: currentProgram?.title ?: "Нет данных EPG",
-                            color = Color.LightGray,
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                        if (state.archiveProgramTitle == null && currentProgram != null) {
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { currentProgram.progress(nowSec) },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(4.dp)
-                            )
-                        }
-                    }
-                }
-            }
+        state.statusBanner?.let {
+            StatusBannerOverlay(text = it, modifier = Modifier.align(Alignment.TopCenter))
         }
 
-        AnimatedVisibility(
-            visible = isChannelsMenuOpen,
-            enter = slideInHorizontally { -it },
-            exit = slideOutHorizontally { -it }
-        ) {
+        if (!anyPanelOpen) {
+            BottomInfoBar(
+                channel = currentChannel,
+                channelNumber = state.currentIndex + 1,
+                currentProgram = currentChannel.currentProgram(nowSec),
+                archiveTitle = state.archiveProgramTitle,
+                nowSec = nowSec,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        AnimatedVisibility(visible = isChannelsMenuOpen, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
             ChannelsMenuPanel(
                 channels = state.channels,
                 currentIndex = state.currentIndex,
                 nowSec = nowSec,
                 focusRequester = channelsFocus,
-                onSelectChannel = { index ->
-                    viewModel.playLiveChannel(index)
-                    isChannelsMenuOpen = false
-                }
+                onSelectChannel = { index -> viewModel.playLiveChannel(index); isChannelsMenuOpen = false }
             )
         }
 
-        AnimatedVisibility(
-            visible = isEpgOpen,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it }
-        ) {
+        AnimatedVisibility(visible = isEpgOpen, modifier = Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
             EpgPanel(
                 channel = currentChannel,
                 nowSec = nowSec,
                 focusRequester = epgFocus,
-                onPlayLive = {
-                    viewModel.playLiveChannel(state.currentIndex)
-                    isEpgOpen = false
-                },
-                onPlayArchive = { program ->
-                    viewModel.playArchiveProgram(currentChannel, program)
-                    isEpgOpen = false
-                },
+                onPlayLive = { viewModel.playLiveChannel(state.currentIndex); isEpgOpen = false },
+                onPlayArchive = { program -> viewModel.playArchiveProgram(currentChannel, program); isEpgOpen = false },
                 onClose = { isEpgOpen = false }
             )
         }
 
-        AnimatedVisibility(
-            visible = isSettingsOpen,
-            modifier = Modifier.align(Alignment.CenterEnd),
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it }
-        ) {
+        AnimatedVisibility(visible = isSettingsOpen, modifier = Modifier.align(Alignment.CenterEnd), enter = slideInHorizontally { it }, exit = slideOutHorizontally { it }) {
             StreamSettingsPanel(
                 playerManager = viewModel.playerManager,
+                currentM3uUrl = state.customM3uUrl,
+                currentEpgUrl = state.customEpgUrl,
                 focusRequester = settingsFocus,
+                onSaveUrls = { m3u, epg -> viewModel.updatePlaylistSettings(m3u, epg) },
                 onClose = { isSettingsOpen = false }
             )
         }
