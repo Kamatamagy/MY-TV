@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.tv.material3.MaterialTheme
 import com.example.federaltv.data.availableRegions
 import com.example.federaltv.player.TvPlayerManager
@@ -27,15 +28,23 @@ fun StreamSettingsPanel(
     currentM3uUrl: String,
     currentEpgUrl: String,
     selectedRegionId: String,
+    currentResizeMode: Int,
     focusRequester: FocusRequester,
     onSaveUrls: (String, String) -> Unit,
     onSelectRegion: (String) -> Unit,
+    onSelectResizeMode: (Int) -> Unit,
     onClose: () -> Unit
 ) {
     val qualities = remember { playerManager.getAvailableQualities() }
     val audios = remember { playerManager.getAvailableAudioTracks() }
     var m3uInput by remember(currentM3uUrl) { mutableStateOf(currentM3uUrl) }
     var epgInput by remember(currentEpgUrl) { mutableStateOf(currentEpgUrl) }
+
+    val resizeOptions = listOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT to "Оригинал (Fit)",
+        AspectRatioFrameLayout.RESIZE_MODE_FILL to "Растянуть на весь экран (Fill)",
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM to "Увеличить без полос (Zoom)"
+    )
 
     Box(
         modifier = Modifier
@@ -51,7 +60,7 @@ fun StreamSettingsPanel(
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Регион вещания",
+                        text = "Формат экрана",
                         color = Color.White,
                         style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f)
@@ -63,6 +72,19 @@ fun StreamSettingsPanel(
                         Text("✕", color = Color.White)
                     }
                 }
+            }
+            items(resizeOptions) { (mode, label) ->
+                val isSelected = mode == currentResizeMode
+                val mark = if (isSelected) "✓ " else ""
+                TouchAndRemoteItem(
+                    text = "$mark$label",
+                    selected = isSelected,
+                    onClick = { onSelectResizeMode(mode); onClose() }
+                )
+            }
+            item {
+                Spacer(Modifier.height(6.dp))
+                Text("Регион вещания", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             items(availableRegions) { region ->
                 val isSelected = region.id == selectedRegionId
