@@ -28,3 +28,21 @@ data class EpgProgram(
         return ((nowSec - start).toFloat() / (end - start)).coerceIn(0f, 1f)
     }
 }
+data class TvRegion(
+    val id: String,
+    val name: String,
+    val keywords: List<String>,
+    val allowedOffsets: List<String> // например, "+0" или "+3" для МСК
+)
+
+val availableRegions = listOf(
+    TvRegion("all", "Все регионы", emptyList(), emptyList()),
+    TvRegion("msk", "Москва и МО (МСК)", listOf("москва", "московск", "подмосков", "360"), listOf("+0", "+3")),
+    TvRegion("spb", "Санкт-Петербург и ЛО", listOf("петербург", "спб", "ленинград", "78"), listOf("+0", "+3")),
+    TvRegion("tat", "Республика Татарстан (Казань)", listOf("татарстан", "казан", "тнв", "эфир", "майдан"), listOf("+0", "+3")),
+    TvRegion("bash", "Башкортостан (Уфа)", listOf("башкортостан", "уфа", "бст"), listOf("+2", "+5")),
+    TvRegion("ekb", "Свердловская обл. (Екатеринбург)", listOf("екатеринбург", "свердлов", "урал", "отв"), listOf("+2", "+5")),
+    TvRegion("nsk", "Новосибирская обл. (+4 МСК)", listOf("новосибирск", "сибирь", "отс"), listOf("+4", "+7")),
+    TvRegion("krd", "Краснодарский край (Сочи)", listOf("краснодар", "кубань", "сочи"), listOf("+0", "+3")),
+    TvRegion("vld", "Приморский край (Владивосток)", listOf("владивосток", "примор", "отв-прим"), listOf("+7", "+10"))
+)
