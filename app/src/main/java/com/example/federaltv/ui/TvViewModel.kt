@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 
 data class TvUiState(
     val isLoading: Boolean = true,
+    val loadingStep: String = "Подключение к серверу плейлиста...",
     val errorMessage: String? = null,
     val statusBanner: String? = null,
     val channels: List<TvChannel> = emptyList(),
@@ -25,7 +26,8 @@ data class TvUiState(
     val archiveProgramTitle: String? = null,
     val customM3uUrl: String = "",
     val customEpgUrl: String = "",
-    val selectedRegionId: String = "tat"
+    val selectedRegionId: String = "tat",
+    val resizeMode: Int = 0
 )
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
@@ -51,19 +53,23 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
             val savedM3u = prefs.customM3uUrl.firstOrNull().orEmpty()
             val savedEpg = prefs.customEpgUrl.firstOrNull().orEmpty()
             val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "tat"
+            val savedResize = prefs.resizeMode.firstOrNull() ?: 0
 
             _uiState.update {
                 it.copy(
                     isLoading = true,
+                    loadingStep = "Скачивание списка каналов...",
                     errorMessage = null,
                     customM3uUrl = savedM3u,
                     customEpgUrl = savedEpg,
-                    selectedRegionId = savedRegion
+                    selectedRegionId = savedRegion,
+                    resizeMode = savedResize
                 )
             }
 
-            runCatching { repository.loadChannelsWithEpg(savedM3u, savedEpg) }
+            runCatching { repository.loadChannelsOnly(savedM3u) }
                 .onSuccess { rawList ->
+                    _uiState.update { it.copy(loadingStep = "Фильтрация каналов региона...") }
                     val filteredList = repository.filterByRegion(rawList, savedRegion)
                     if (filteredList.isEmpty()) {
                         _uiState.update {
@@ -86,16 +92,28 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     playLiveChannel(startIndex, resetFailures = true)
+
+                    launch {
+                        val withEpg = repository.attachEpgInBackground(filteredList, savedEpg)
+                        _uiState.update { state ->
+                            if (state.channels.size == withEpg.size) state.copy(channels = withEpg) else state
+                        }
+                    }
                 }
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Ошибка загрузки плейлиста: ${err.localizedMessage ?: "нет сети"}"
+                            errorMessage = "Ошибка сети: ${err.localizedMessage ?: "нет связи"}"
                         )
                     }
                 }
         }
+    }
+
+    fun setResizeMode(mode: Int) {
+        _uiState.update { it.copy(resizeMode = mode) }
+        viewModelScope.launch { prefs.saveResizeMode(mode) }
     }
 
     fun updatePlaylistSettings(newM3u: String, newEpg: String) {
