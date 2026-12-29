@@ -155,3 +155,18 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         super.onCleared()
     }
 }
+// В TvUiState добавьте:
+val selectedRegionId: String = "all"
+
+// В loadChannels() после получения list:
+val savedRegion = prefs.selectedRegionId.firstOrNull() ?: "all"
+val filteredList = repository.filterByRegion(list, savedRegion)
+// Используйте filteredList вместо list для обновления state и запуска playLiveChannel(startIndex)
+
+// Добавьте метод смены региона:
+fun selectRegion(regionId: String) {
+    viewModelScope.launch {
+        prefs.saveSelectedRegion(regionId)
+        loadChannels()
+    }
+}
