@@ -4,14 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.ui.PlayerView
 import androidx.tv.material3.MaterialTheme
@@ -60,8 +61,14 @@ fun TvMainScreen(
     }
 
     if (state.isLoading) {
-        Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text("Загрузка плейлиста и EPG...", color = Color.White, style = MaterialTheme.typography.headlineSmall)
+        Column(
+            modifier = Modifier.fillMaxSize().background(Color.Black),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            CircularProgressIndicator(color = Color.White)
+            Spacer(Modifier.height(16.dp))
+            Text(state.loadingStep, color = Color.White, style = MaterialTheme.typography.titleMedium)
         }
         return
     }
@@ -71,7 +78,7 @@ fun TvMainScreen(
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             ErrorOverlay(state.errorMessage!!, { viewModel.loadChannels() }, { isSettingsOpen = true })
             AnimatedVisibility(isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
-                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { isSettingsOpen = false })
+                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { isSettingsOpen = false })
             }
         }
         return
@@ -104,7 +111,14 @@ fun TvMainScreen(
             )
     ) {
         AndroidView(
-            factory = { ctx -> PlayerView(ctx).apply { player = viewModel.playerManager.player; useController = false } },
+            factory = { ctx ->
+                PlayerView(ctx).apply {
+                    player = viewModel.playerManager.player
+                    useController = false
+                    resizeMode = state.resizeMode
+                }
+            },
+            update = { view -> view.resizeMode = state.resizeMode },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -136,7 +150,7 @@ fun TvMainScreen(
             }
 
             AnimatedVisibility(isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
-                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { isSettingsOpen = false })
+                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { isSettingsOpen = false })
             }
         }
     }
