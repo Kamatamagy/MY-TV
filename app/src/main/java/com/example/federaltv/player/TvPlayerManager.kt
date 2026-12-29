@@ -17,7 +17,10 @@ data class VideoQualityOption(val label: String, val height: Int)
 data class AudioTrackOption(val label: String, val language: String)
 
 @OptIn(UnstableApi::class)
-class TvPlayerManager(context: Context) {
+class TvPlayerManager(
+    context: Context,
+    private val onStreamFailed: () -> Unit
+) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var retryJob: Job? = null
     private var retryAttempt = 0
@@ -31,7 +34,7 @@ class TvPlayerManager(context: Context) {
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                scheduleReconnect()
+                handleError()
             }
         })
     }
@@ -39,8 +42,12 @@ class TvPlayerManager(context: Context) {
     fun playUrl(url: String, authToken: String = "") {
         currentUrl = url
         currentToken = authToken
+        retryAttempt = 0
         retryJob?.cancel()
+        startStream(url, authToken)
+    }
 
+    private fun startStream(url: String, authToken: String) {
         val headers = buildMap {
             if (authToken.isNotBlank()) put("Authorization", "Bearer $authToken")
             put("User-Agent", "FederalTvAndroid/1.0")
@@ -48,8 +55,8 @@ class TvPlayerManager(context: Context) {
 
         val httpFactory = DefaultHttpDataSource.Factory()
             .setDefaultRequestProperties(headers)
-            .setConnectTimeoutMs(8_000)
-            .setReadTimeoutMs(8_000)
+            .setConnectTimeoutMs(6_000)
+            .setReadTimeoutMs(6_000)
             .setAllowCrossProtocolRedirects(true)
 
         val mediaSource = HlsMediaSource.Factory(httpFactory)
@@ -61,14 +68,17 @@ class TvPlayerManager(context: Context) {
         player.playWhenReady = true
     }
 
-    private fun scheduleReconnect() {
+    private fun handleError() {
         val url = currentUrl ?: return
         retryJob?.cancel()
+        if (retryAttempt >= 1) {
+            onStreamFailed()
+            return
+        }
+        retryAttempt++
         retryJob = scope.launch {
-            val delayMs = 2_000L * (1 shl retryAttempt.coerceAtMost(3))
-            retryAttempt++
-            delay(delayMs)
-            playUrl(url, currentToken)
+            delay(1_500L)
+            startStream(url, currentToken)
         }
     }
 
