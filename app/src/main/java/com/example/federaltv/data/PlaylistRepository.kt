@@ -15,29 +15,36 @@ import java.util.zip.GZIPInputStream
 class PlaylistRepository {
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .followRedirects(true)
         .build()
 
-    // Укажите ваши прямые ссылки на M3U-плейлист и XMLTV-программу (.xml или .xml.gz)
-    private val m3uUrl = "https://example.com"
-    private val xmltvUrl = "https://example.com"
+    // Самообновляемый плейлист российских ТВ-каналов (ngrch/iptv)
+    private val m3uUrl = listOf("https:/", "ngrch.github.io", "iptv", "ru.m3u").joinToString("/")
+
+    // Облегчённый самообновляемый архив телепрограммы XMLTV (iptvx.one)
+    private val xmltvUrl = listOf("https:/", "iptvx.one", "epg", "epg_lite.xml.gz").joinToString("/")
 
     suspend fun loadChannelsWithEpg(): List<TvChannel> = withContext(Dispatchers.IO) {
         val m3uText = downloadText(m3uUrl)
         val rawChannels = parseM3u(m3uText)
 
-        val epgMap = runCatching { downloadAndParseXmltv(xmltvUrl) }
-            .getOrDefault(emptyMap())
+        val epgIndex = runCatching { downloadAndParseXmltv(xmltvUrl) }
+            .getOrDefault(EpgIndex(emptyMap(), emptyMap()))
 
         rawChannels.map { channel ->
-            val key = channel.tvgId?.takeIf { it.isNotBlank() } ?: channel.title
-            val programs = epgMap[key].orEmpty().sortedBy { it.start }
+            val byId = channel.tvgId?.let { epgIndex.byId[it] }
+            val byName = epgIndex.byNormalizedName[normalizeTitle(channel.title)]
+            val programs = (byId ?: byName).orEmpty().sortedBy { it.start }
             channel.copy(epg = programs)
         }
     }
 
     private fun downloadText(url: String): String {
-        val request = Request.Builder().url(url).build()
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "FederalTvAndroid/1.0")
+            .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
             return response.body?.string().orEmpty()
@@ -87,11 +94,19 @@ class PlaylistRepository {
         return regex.find(extinfLine)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }
     }
 
-    private fun downloadAndParseXmltv(url: String): Map<String, List<EpgProgram>> {
-        val request = Request.Builder().url(url).build()
+    private data class EpgIndex(
+        val byId: Map<String, List<EpgProgram>>,
+        val byNormalizedName: Map<String, List<EpgProgram>>
+    )
+
+    private fun downloadAndParseXmltv(url: String): EpgIndex {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "FederalTvAndroid/1.0")
+            .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return emptyMap()
-            val rawStream = response.body?.byteStream() ?: return emptyMap()
+            if (!response.isSuccessful) return EpgIndex(emptyMap(), emptyMap())
+            val rawStream = response.body?.byteStream() ?: return EpgIndex(emptyMap(), emptyMap())
             val stream: InputStream = if (url.endsWith(".gz", ignoreCase = true)) {
                 GZIPInputStream(rawStream)
             } else {
@@ -101,49 +116,85 @@ class PlaylistRepository {
         }
     }
 
-    private fun parseXmltvStream(inputStream: InputStream): Map<String, List<EpgProgram>> {
-        val map = mutableMapOf<String, MutableList<EpgProgram>>()
+    private fun parseXmltvStream(inputStream: InputStream): EpgIndex {
+        val byId = mutableMapOf<String, MutableList<EpgProgram>>()
+        val channelNames = mutableMapOf<String, MutableList<String>>()
+
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(inputStream, "UTF-8")
 
         val nowSec = System.currentTimeMillis() / 1000
-        val minKeepSec = nowSec - 86_400 * 3 // Храним архив за 3 дня
-        val maxKeepSec = nowSec + 86_400 * 2 // И расписание на 2 дня вперёд
+        val minKeepSec = nowSec - 86_400 // Оставляем программы за последние 24 часа
+        val maxKeepSec = nowSec + 86_400 * 2 // И на 2 дня вперёд
 
-        var channelId = ""
+        var currentChannelTagId = ""
+        var progChannelId = ""
         var startSec = 0L
         var endSec = 0L
-        var title = ""
+        var progTitle = ""
+        var inChannel = false
         var inProgramme = false
 
         var eventType = parser.eventType
         while (eventType != XmlPullParser.END_DOCUMENT) {
             when (eventType) {
                 XmlPullParser.START_TAG -> when (parser.name) {
+                    "channel" -> {
+                        inChannel = true
+                        currentChannelTagId = parser.getAttributeValue(null, "id").orEmpty()
+                    }
+                    "display-name" -> if (inChannel && currentChannelTagId.isNotEmpty()) {
+                        val name = parser.nextText().trim()
+                        if (name.isNotEmpty()) {
+                            channelNames.getOrPut(currentChannelTagId) { mutableListOf() }.add(name)
+                        }
+                    }
                     "programme" -> {
                         inProgramme = true
-                        channelId = parser.getAttributeValue(null, "channel").orEmpty()
+                        progChannelId = parser.getAttributeValue(null, "channel").orEmpty()
                         startSec = parseXmltvDate(parser.getAttributeValue(null, "start"))
                         endSec = parseXmltvDate(parser.getAttributeValue(null, "stop"))
-                        title = ""
+                        progTitle = ""
                     }
                     "title" -> if (inProgramme) {
-                        title = parser.nextText().trim()
+                        progTitle = parser.nextText().trim()
                     }
                 }
-                XmlPullParser.END_TAG -> if (parser.name == "programme" && inProgramme) {
-                    if (channelId.isNotEmpty() && title.isNotEmpty() && endSec > minKeepSec && startSec < maxKeepSec) {
-                        map.getOrPut(channelId) { mutableListOf() }
-                            .add(EpgProgram(title = title, start = startSec, end = endSec))
+                XmlPullParser.END_TAG -> when (parser.name) {
+                    "channel" -> inChannel = false
+                    "programme" -> if (inProgramme) {
+                        if (progChannelId.isNotEmpty() && progTitle.isNotEmpty() &&
+                            endSec > minKeepSec && startSec < maxKeepSec
+                        ) {
+                            byId.getOrPut(progChannelId) { mutableListOf() }
+                                .add(EpgProgram(title = progTitle, start = startSec, end = endSec))
+                        }
+                        inProgramme = false
                     }
-                    inProgramme = false
                 }
             }
             eventType = parser.next()
         }
-        return map
+
+        val byNormalizedName = mutableMapOf<String, List<EpgProgram>>()
+        for ((id, names) in channelNames) {
+            val programs = byId[id] ?: continue
+            for (name in names) {
+                val norm = normalizeTitle(name)
+                if (norm.isNotEmpty() && norm !in byNormalizedName) {
+                    byNormalizedName[norm] = programs
+                }
+            }
+        }
+
+        return EpgIndex(byId = byId, byNormalizedName = byNormalizedName)
     }
+
+    private fun normalizeTitle(raw: String): String =
+        raw.lowercase(Locale.ROOT)
+            .replace(Regex("""\b(hd|fhd|uhd|4k|sd|\+0|\+2|\+4|\+7)\b"""), "")
+            .replace(Regex("""[^a-zа-я0-9]"""), "")
 
     private fun parseXmltvDate(raw: String?): Long {
         if (raw.isNullOrBlank()) return 0L
