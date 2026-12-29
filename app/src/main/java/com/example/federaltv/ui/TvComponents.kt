@@ -20,6 +20,7 @@ import androidx.tv.material3.*
 import coil3.compose.AsyncImage
 import com.example.federaltv.data.EpgProgram
 import com.example.federaltv.data.TvChannel
+import com.example.federaltv.data.availableRegions
 import com.example.federaltv.player.TvPlayerManager
 import java.text.SimpleDateFormat
 import java.util.*
@@ -135,8 +136,10 @@ fun StreamSettingsPanel(
     playerManager: TvPlayerManager,
     currentM3uUrl: String,
     currentEpgUrl: String,
+    selectedRegionId: String,
     focusRequester: FocusRequester,
     onSaveUrls: (String, String) -> Unit,
+    onSelectRegion: (String) -> Unit,
     onClose: () -> Unit
 ) {
     val qualities = remember { playerManager.getAvailableQualities() }
@@ -158,6 +161,23 @@ fun StreamSettingsPanel(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
+                Text("Регион вещания", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            }
+            items(availableRegions) { region ->
+                ListItem(
+                    selected = region.id == selectedRegionId,
+                    onClick = {
+                        onSelectRegion(region.id)
+                        onClose()
+                    },
+                    headlineContent = {
+                        val mark = if (region.id == selectedRegionId) "✓ " else ""
+                        Text("$mark${region.name}", color = Color.White)
+                    }
+                )
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
                 Text("Источники плейлиста и EPG", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             item {
