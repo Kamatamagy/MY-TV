@@ -133,16 +133,21 @@ fun EpgPanel(
 @Composable
 fun StreamSettingsPanel(
     playerManager: TvPlayerManager,
+    currentM3uUrl: String,
+    currentEpgUrl: String,
     focusRequester: FocusRequester,
+    onSaveUrls: (String, String) -> Unit,
     onClose: () -> Unit
 ) {
     val qualities = remember { playerManager.getAvailableQualities() }
     val audios = remember { playerManager.getAvailableAudioTracks() }
+    var m3uInput by remember(currentM3uUrl) { mutableStateOf(currentM3uUrl) }
+    var epgInput by remember(currentEpgUrl) { mutableStateOf(currentEpgUrl) }
 
     Surface(
         modifier = Modifier
             .fillMaxHeight()
-            .width(360.dp),
+            .width(420.dp),
         colors = SurfaceDefaults.colors(containerColor = Color(0xEE181818))
     ) {
         LazyColumn(
@@ -150,14 +155,50 @@ fun StreamSettingsPanel(
                 .fillMaxSize()
                 .padding(20.dp)
                 .focusRequester(focusRequester),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Text(
-                    text = "Качество видео",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleMedium
+                Text("Источники плейлиста и EPG", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            }
+            item {
+                androidx.compose.material3.OutlinedTextField(
+                    value = m3uInput,
+                    onValueChange = { m3uInput = it },
+                    label = { Text("Ссылка на .m3u (пусто = авто)", color = Color.LightGray) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
+            }
+            item {
+                androidx.compose.material3.OutlinedTextField(
+                    value = epgInput,
+                    onValueChange = { epgInput = it },
+                    label = { Text("Ссылка на XMLTV EPG", color = Color.LightGray) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = {
+                        onSaveUrls(m3uInput, epgInput)
+                        onClose()
+                    }) {
+                        Text("Сохранить")
+                    }
+                    Button(onClick = {
+                        m3uInput = ""
+                        epgInput = ""
+                        onSaveUrls("", "")
+                        onClose()
+                    }) {
+                        Text("Сбросить")
+                    }
+                }
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text("Качество видео", color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             items(qualities) { q ->
                 ListItem(
@@ -171,12 +212,8 @@ fun StreamSettingsPanel(
             }
             if (audios.isNotEmpty()) {
                 item {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "Аудиодорожка",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("Аудиодорожка", color = Color.White, style = MaterialTheme.typography.titleMedium)
                 }
                 items(audios) { audio ->
                     ListItem(
@@ -192,6 +229,3 @@ fun StreamSettingsPanel(
         }
     }
 }
-
-fun formatUnixTime(unixSec: Long): String =
-    SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(unixSec * 1000))
