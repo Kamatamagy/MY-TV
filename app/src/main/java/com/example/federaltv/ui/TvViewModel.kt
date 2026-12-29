@@ -3,12 +3,16 @@ package com.example.federaltv.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.federaltv.data.ApiClient
 import com.example.federaltv.data.EpgProgram
+import com.example.federaltv.data.PlaylistRepository
 import com.example.federaltv.data.TvChannel
 import com.example.federaltv.data.TvPreferences
 import com.example.federaltv.player.TvPlayerManager
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class TvUiState(
@@ -21,12 +25,11 @@ data class TvUiState(
 
 class TvViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = TvPreferences(application)
+    private val repository = PlaylistRepository()
     val playerManager = TvPlayerManager(application)
 
     private val _uiState = MutableStateFlow(TvUiState())
     val uiState: StateFlow<TvUiState> = _uiState.asStateFlow()
-
-    private val authToken = ""
 
     init {
         loadChannels()
@@ -35,10 +38,10 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     fun loadChannels() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-            runCatching { ApiClient.service.getChannels().channels }
+            runCatching { repository.loadChannelsWithEpg() }
                 .onSuccess { list ->
                     if (list.isEmpty()) {
-                        _uiState.update { it.copy(isLoading = false, errorMessage = "Список каналов пуст") }
+                        _uiState.update { it.copy(isLoading = false, errorMessage = "Плейлист пуст") }
                         return@onSuccess
                     }
                     val savedId = prefs.lastChannelId.firstOrNull()
@@ -57,7 +60,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isLoading = false,
-                            errorMessage = "Ошибка сети: ${err.localizedMessage ?: "нет связи с сервером"}"
+                            errorMessage = "Ошибка загрузки плейлиста: ${err.localizedMessage ?: "нет сети"}"
                         )
                     }
                 }
@@ -69,13 +72,13 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         if (index !in list.indices) return
         val channel = list[index]
         _uiState.update { it.copy(currentIndex = index, archiveProgramTitle = null) }
-        playerManager.playUrl(channel.streamUrl, authToken)
+        playerManager.playUrl(channel.streamUrl)
         viewModelScope.launch { prefs.saveLastChannelId(channel.id) }
     }
 
     fun playArchiveProgram(channel: TvChannel, program: EpgProgram) {
         _uiState.update { it.copy(archiveProgramTitle = program.title) }
-        playerManager.playUrl(channel.buildArchiveUrl(program), authToken)
+        playerManager.playUrl(channel.buildArchiveUrl(program))
     }
 
     fun nextChannel() {
