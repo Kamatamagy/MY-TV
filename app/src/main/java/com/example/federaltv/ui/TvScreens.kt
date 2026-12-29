@@ -26,9 +26,6 @@ fun TvMainScreen(
     onEnterPip: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsState()
-    var isChannelsOpen by remember { mutableStateOf(false) }
-    var isEpgOpen by remember { mutableStateOf(false) }
-    var isSettingsOpen by remember { mutableStateOf(false) }
     var isInfoBarVisible by remember { mutableStateOf(true) }
     var infoBarTrigger by remember { mutableIntStateOf(0) }
     var nowSec by remember { mutableLongStateOf(System.currentTimeMillis() / 1000) }
@@ -51,11 +48,11 @@ fun TvMainScreen(
         isInfoBarVisible = false
     }
 
-    LaunchedEffect(isChannelsOpen, isEpgOpen, isSettingsOpen, state.isLoading) {
+    LaunchedEffect(state.isChannelsOpen, state.isEpgOpen, state.isSettingsOpen, isInfoBarVisible, state.isLoading) {
         when {
-            isChannelsOpen -> runCatching { channelsFocus.requestFocus() }
-            isEpgOpen -> runCatching { epgFocus.requestFocus() }
-            isSettingsOpen -> runCatching { settingsFocus.requestFocus() }
+            state.isChannelsOpen -> runCatching { channelsFocus.requestFocus() }
+            state.isEpgOpen -> runCatching { epgFocus.requestFocus() }
+            state.isSettingsOpen -> runCatching { settingsFocus.requestFocus() }
             else -> runCatching { rootFocus.requestFocus() }
         }
     }
@@ -74,22 +71,20 @@ fun TvMainScreen(
     }
 
     if (state.errorMessage != null) {
-        BackHandler(enabled = isSettingsOpen) { isSettingsOpen = false }
+        BackHandler(enabled = state.isSettingsOpen) { viewModel.setSettingsOpen(false) }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
-            ErrorOverlay(state.errorMessage!!, { viewModel.loadChannels() }, { isSettingsOpen = true })
-            AnimatedVisibility(isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
-                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { isSettingsOpen = false })
+            ErrorOverlay(state.errorMessage!!, { viewModel.loadChannels() }, { viewModel.setSettingsOpen(true) })
+            AnimatedVisibility(state.isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
+                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { viewModel.setSettingsOpen(false) })
             }
         }
         return
     }
 
     val currentChannel = state.channels[state.currentIndex]
-    val anyPanelOpen = isChannelsOpen || isEpgOpen || isSettingsOpen
+    val anyPanelOpen = state.isChannelsOpen || state.isEpgOpen || state.isSettingsOpen
 
-    BackHandler(enabled = anyPanelOpen) {
-        isChannelsOpen = false; isEpgOpen = false; isSettingsOpen = false
-    }
+    BackHandler(enabled = anyPanelOpen) { viewModel.closeAllPanels() }
 
     Box(
         modifier = Modifier
@@ -99,12 +94,12 @@ fun TvMainScreen(
             .focusable()
             .tvRemoteAndTouch(
                 anyPanelOpen = anyPanelOpen,
-                isSettingsOpen = isSettingsOpen,
+                isSettingsOpen = state.isSettingsOpen,
                 isInfoBarVisible = isInfoBarVisible,
-                onOpenChannels = { isChannelsOpen = true },
-                onOpenEpg = { isChannelsOpen = false; isEpgOpen = true },
-                onToggleSettings = { isChannelsOpen = false; isEpgOpen = false; isSettingsOpen = !isSettingsOpen },
-                onClosePanels = { isChannelsOpen = false; isEpgOpen = false; isSettingsOpen = false },
+                onOpenChannels = { viewModel.setChannelsOpen(true) },
+                onOpenEpg = { viewModel.setEpgOpen(true) },
+                onToggleSettings = { viewModel.setSettingsOpen(!state.isSettingsOpen) },
+                onClosePanels = { viewModel.closeAllPanels() },
                 onShowInfoBar = { infoBarTrigger++ },
                 onPrevChannel = { viewModel.prevChannel() },
                 onNextChannel = { viewModel.nextChannel() }
@@ -132,25 +127,25 @@ fun TvMainScreen(
                     currentProgram = currentChannel.currentProgram(nowSec),
                     archiveTitle = state.archiveProgramTitle,
                     nowSec = nowSec,
-                    onOpenChannels = { isChannelsOpen = true },
-                    onOpenEpg = { isEpgOpen = true },
-                    onOpenSettings = { isSettingsOpen = true },
+                    onOpenChannels = { viewModel.setChannelsOpen(true) },
+                    onOpenEpg = { viewModel.setEpgOpen(true) },
+                    onOpenSettings = { viewModel.setSettingsOpen(true) },
                     onEnterPip = onEnterPip
                 )
             }
 
-            AnimatedVisibility(isChannelsOpen, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
+            AnimatedVisibility(state.isChannelsOpen, enter = slideInHorizontally { -it }, exit = slideOutHorizontally { -it }) {
                 ChannelsMenuPanel(state.channels, state.currentIndex, nowSec, channelsFocus) { idx ->
-                    viewModel.playLiveChannel(idx); isChannelsOpen = false
+                    viewModel.playLiveChannel(idx); viewModel.closeAllPanels()
                 }
             }
 
-            AnimatedVisibility(isEpgOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
-                EpgPanel(currentChannel, nowSec, epgFocus, { viewModel.playLiveChannel(state.currentIndex); isEpgOpen = false }, { viewModel.playArchiveProgram(currentChannel, it); isEpgOpen = false }, { isEpgOpen = false })
+            AnimatedVisibility(state.isEpgOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
+                EpgPanel(currentChannel, nowSec, epgFocus, { viewModel.playLiveChannel(state.currentIndex); viewModel.closeAllPanels() }, { viewModel.playArchiveProgram(currentChannel, it); viewModel.closeAllPanels() }, { viewModel.closeAllPanels() })
             }
 
-            AnimatedVisibility(isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
-                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { isSettingsOpen = false })
+            AnimatedVisibility(state.isSettingsOpen, Modifier.align(Alignment.CenterEnd), slideInHorizontally { it }, slideOutHorizontally { it }) {
+                StreamSettingsPanel(viewModel.playerManager, state.customM3uUrl, state.customEpgUrl, state.selectedRegionId, state.resizeMode, settingsFocus, { m, e -> viewModel.updatePlaylistSettings(m, e) }, { viewModel.selectRegion(it) }, { viewModel.setResizeMode(it) }, { viewModel.closeAllPanels() })
             }
         }
     }
