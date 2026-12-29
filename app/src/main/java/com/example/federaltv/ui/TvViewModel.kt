@@ -1,4 +1,4 @@
-       package com.example.federaltv.ui
+package com.example.federaltv.ui
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -39,9 +39,10 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     private var consecutiveFailures = 0
     private var lastDirection = 1
+    private var currentStreamAttempt = 0
 
     val playerManager = TvPlayerManager(application) {
-        skipBrokenChannel()
+        handleStreamFailure()
     }
 
     private val _uiState = MutableStateFlow(TvUiState())
@@ -155,26 +156,37 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         if (index !in list.indices) return
         if (resetFailures) consecutiveFailures = 0
 
+        currentStreamAttempt = 0
         val channel = list[index]
         _uiState.update { it.copy(currentIndex = index, archiveProgramTitle = null) }
         playerManager.playUrl(channel.streamUrl)
         viewModelScope.launch { prefs.saveLastChannelId(channel.id) }
     }
 
-    private fun skipBrokenChannel() {
+    private fun handleStreamFailure() {
         val list = _uiState.value.channels
         if (list.isEmpty()) return
 
-        val brokenTitle = list[_uiState.value.currentIndex].title
-        consecutiveFailures++
+        val channel = list[_uiState.value.currentIndex]
+        val urls = channel.allStreamUrls()
+        currentStreamAttempt++
 
+        // Сначала пробуем резервные потоки внутри этого же канала
+        if (currentStreamAttempt < urls.size && _uiState.value.archiveProgramTitle == null) {
+            showBanner("«${channel.title}»: запуск резервного потока (${currentStreamAttempt + 1}/${urls.size})...")
+            playerManager.playUrl(urls[currentStreamAttempt])
+            return
+        }
+
+        // Если все резервы канала исчерпаны — переходим на следующий канал
+        consecutiveFailures++
         if (consecutiveFailures >= list.size) {
             showBanner("Нет доступных рабочих потоков в плейлисте")
             return
         }
 
         val nextIdx = (_uiState.value.currentIndex + lastDirection + list.size) % list.size
-        showBanner("Канал «$brokenTitle» недоступен — переключение...")
+        showBanner("Канал «${channel.title}» недоступен — переключение...")
         playLiveChannel(nextIdx, resetFailures = false)
     }
 
@@ -188,6 +200,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun playArchiveProgram(channel: TvChannel, program: EpgProgram) {
         consecutiveFailures = 0
+        currentStreamAttempt = 0
         _uiState.update { it.copy(archiveProgramTitle = program.title) }
         playerManager.playUrl(channel.buildArchiveUrl(program))
     }
