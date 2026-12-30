@@ -60,14 +60,13 @@ fun BottomInfoBar(
     onOpenChannels: () -> Unit,
     onOpenEpg: () -> Unit,
     onOpenSettings: () -> Unit,
-    onEnterPip: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
         modifier = modifier
             .fillMaxWidth()
             .background(Color(0xCC000000))
-            .pointerInput(Unit) { detectTapGestures { } } // Блокируем пробивание тапа на видео
+            .pointerInput(Unit) { detectTapGestures { } }
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         Row(
@@ -102,12 +101,11 @@ fun BottomInfoBar(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val btnColors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263238))
                 Button(onClick = onOpenChannels, colors = btnColors) { Text("Каналы", color = Color.White) }
                 Button(onClick = onOpenEpg, colors = btnColors) { Text("EPG", color = Color.White) }
-                Button(onClick = onEnterPip, colors = btnColors) { Text("Окно", color = Color.White) }
-                Button(onClick = onOpenSettings, colors = btnColors) { Text("Настр.", color = Color.White) }
+                Button(onClick = onOpenSettings, colors = btnColors) { Text("Настройки", color = Color.White) }
             }
         }
     }
