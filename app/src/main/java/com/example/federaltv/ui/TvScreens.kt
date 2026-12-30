@@ -129,8 +129,7 @@ fun TvMainScreen(
                     nowSec = nowSec,
                     onOpenChannels = { viewModel.setChannelsOpen(true) },
                     onOpenEpg = { viewModel.setEpgOpen(true) },
-                    onOpenSettings = { viewModel.setSettingsOpen(true) },
-                    onEnterPip = onEnterPip
+                    onOpenSettings = { viewModel.setSettingsOpen(true) }
                 )
             }
 
