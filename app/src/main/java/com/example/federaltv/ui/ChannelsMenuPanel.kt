@@ -23,6 +23,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import com.example.federaltv.data.TvChannel
+import kotlinx.coroutines.delay
 
 @Composable
 fun ChannelsMenuPanel(
@@ -32,12 +33,13 @@ fun ChannelsMenuPanel(
     focusRequester: FocusRequester,
     onSelectChannel: (Int) -> Unit
 ) {
-    val listState = rememberLazyListState()
+    val safeStartIndex = currentIndex.coerceIn(0, (channels.size - 1).coerceAtLeast(0))
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = safeStartIndex)
+    var isTouchReady by remember { mutableStateOf(false) }
 
-    LaunchedEffect(currentIndex) {
-        if (currentIndex in channels.indices) {
-            listState.scrollToItem(currentIndex)
-        }
+    LaunchedEffect(Unit) {
+        delay(250L)
+        isTouchReady = true
     }
 
     Box(
@@ -73,7 +75,11 @@ fun ChannelsMenuPanel(
                         .background(bgColor)
                         .onFocusChanged { isFocused = it.isFocused }
                         .focusable()
-                        .clickable { onSelectChannel(index) }
+                        .clickable(enabled = isTouchReady) {
+                            if (index != currentIndex) {
+                                onSelectChannel(index)
+                            }
+                        }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
