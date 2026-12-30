@@ -40,6 +40,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     private var consecutiveFailures = 0
     private var lastDirection = 1
     private var currentStreamAttempt = 0
+    private var isStoppedInBackground = false
 
     val playerManager = TvPlayerManager(application) {
         handleStreamFailure()
@@ -66,6 +67,21 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
 
     fun closeAllPanels() {
         _uiState.update { it.copy(isChannelsOpen = false, isEpgOpen = false, isSettingsOpen = false) }
+    }
+
+    fun stopPlayback() {
+        isStoppedInBackground = true
+        playerManager.player.playWhenReady = false
+        playerManager.player.stop()
+    }
+
+    fun resumePlayback() {
+        if (!isStoppedInBackground) return
+        isStoppedInBackground = false
+        val state = _uiState.value
+        if (!state.isLoading && state.errorMessage == null && state.channels.isNotEmpty()) {
+            playLiveChannel(state.currentIndex, resetFailures = true)
+        }
     }
 
     fun loadChannels() {
@@ -104,6 +120,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
                     val savedId = prefs.lastChannelId.firstOrNull()
                     val startIndex = sortedList.indexOfFirst { it.id == savedId }.coerceAtLeast(0)
                     consecutiveFailures = 0
+                    isStoppedInBackground = false
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -164,6 +181,7 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun handleStreamFailure() {
+        if (isStoppedInBackground) return
         val list = _uiState.value.channels
         if (list.isEmpty()) return
 
@@ -171,14 +189,12 @@ class TvViewModel(application: Application) : AndroidViewModel(application) {
         val urls = channel.allStreamUrls()
         currentStreamAttempt++
 
-        // Сначала пробуем резервные потоки внутри этого же канала
         if (currentStreamAttempt < urls.size && _uiState.value.archiveProgramTitle == null) {
             showBanner("«${channel.title}»: запуск резервного потока (${currentStreamAttempt + 1}/${urls.size})...")
             playerManager.playUrl(urls[currentStreamAttempt])
             return
         }
 
-        // Если все резервы канала исчерпаны — переходим на следующий канал
         consecutiveFailures++
         if (consecutiveFailures >= list.size) {
             showBanner("Нет доступных рабочих потоков в плейлисте")
