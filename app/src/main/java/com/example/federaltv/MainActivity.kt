@@ -1,17 +1,11 @@
 package com.example.federaltv
 
-import android.app.PictureInPictureParams
-import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
-import android.util.Rational
 import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -20,7 +14,6 @@ import com.example.federaltv.ui.TvMainScreen
 import com.example.federaltv.ui.TvViewModel
 
 class MainActivity : ComponentActivity() {
-    private var isInPipMode by mutableStateOf(false)
     private var currentViewModel: TvViewModel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -33,10 +26,20 @@ class MainActivity : ComponentActivity() {
             currentViewModel = tvViewModel
             TvMainScreen(
                 viewModel = tvViewModel,
-                isInPipMode = isInPipMode,
-                onEnterPip = { enterPipWindow() }
+                isInPipMode = false,
+                onEnterPip = {}
             )
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        currentViewModel?.resumePlayback()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        currentViewModel?.stopPlayback()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -78,37 +81,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!isInPipMode) enableFullScreen()
-    }
-
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        enterPipWindow()
-    }
-
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: Configuration
-    ) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        isInPipMode = isInPictureInPictureMode
-        if (!isInPictureInPictureMode) enableFullScreen()
-    }
-
-    fun enterPipWindow() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching {
-                val params = PictureInPictureParams.Builder()
-                    .setAspectRatio(Rational(16, 9))
-                    .build()
-                enterPictureInPictureMode(params)
-            }
-        }
+        enableFullScreen()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus && !isInPipMode) enableFullScreen()
+        if (hasFocus) enableFullScreen()
     }
 
     @Suppress("DEPRECATION")
